@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { ArrowLeftRight, Copy, Check } from 'lucide-react';
-import { convertKWtoA, convertAtoKW, convertKVAtoA, convertAtoKVA, convertKWtoKVA, convertKVAtoKW } from './ConversionEngine';
+import { formatElectricalResult, convertKWtoA, convertAtoKW, convertKVAtoA, convertAtoKVA, convertKWtoKVA, convertKVAtoKW } from './ConversionEngine';
 import { toast } from 'sonner';
 
 export default function ElectricalMiniCalculator({ card, language }) {
@@ -48,7 +48,7 @@ export default function ElectricalMiniCalculator({ card, language }) {
       case 'kva-to-kw': result = convertKVAtoKW(value, powerFactor); break;
     }
     const valid = Number.isFinite(result);
-    setToValue(valid ? result.toFixed(2) : '');
+    setToValue(formatElectricalResult(result));
     setError(!valid);
   };
 
@@ -60,9 +60,14 @@ export default function ElectricalMiniCalculator({ card, language }) {
     setToValue('');
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (toValue) {
-      navigator.clipboard.writeText(toValue);
+      try {
+        await navigator.clipboard.writeText(`${toValue} ${getToLabel()}`);
+      } catch {
+        toast.error(language === 'ar' ? 'تعذر النسخ' : 'Copy failed');
+        return;
+      }
       setCopied(true);
       toast.success(language === 'ar' ? 'تم النسخ' : 'Copied');
       setTimeout(() => setCopied(false), 2000);
@@ -174,6 +179,8 @@ export default function ElectricalMiniCalculator({ card, language }) {
                 type="text"
                 value={toValue}
                 readOnly
+                dir="ltr"
+                aria-label={`${language === 'ar' ? 'النتيجة' : 'Result'} (${getToLabel()})`}
                 placeholder={language === 'ar' ? 'النتيجة' : 'Result'}
                 className="pr-10"
               />
@@ -182,6 +189,7 @@ export default function ElectricalMiniCalculator({ card, language }) {
                   variant="ghost"
                   size="icon"
                   className="absolute right-1 top-1 h-8 w-8"
+                  aria-label={language === 'ar' ? 'نسخ النتيجة' : 'Copy result'}
                   onClick={handleCopy}
                 >
                   {copied ? (
