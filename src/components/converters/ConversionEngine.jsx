@@ -5,17 +5,28 @@ export function convertUnits(value, fromUnit, toUnit) {
     return null;
   }
 
-  // Convert to base unit
-  const baseValue = (value * fromUnit.factorToBase) + fromUnit.offsetToBase;
+  // Signed temperatures and pressures remain algebraically convertible.
+  // Reject malformed factors, nonfinite inputs, and intermediate overflow.
+  const validUnit = unit =>
+    Number.isFinite(unit.factorToBase) &&
+    unit.factorToBase > 0 &&
+    Number.isFinite(unit.offsetToBase);
+  if (!Number.isFinite(value) || !validUnit(fromUnit) || !validUnit(toUnit)) {
+    return null;
+  }
 
-  // Convert from base to target unit
-  const result = (baseValue - toUnit.offsetToBase) / toUnit.factorToBase;
-
-  return result;
+  const scaled = value * fromUnit.factorToBase;
+  if (!Number.isFinite(scaled)) return null;
+  const baseValue = scaled + fromUnit.offsetToBase;
+  if (!Number.isFinite(baseValue)) return null;
+  const shifted = baseValue - toUnit.offsetToBase;
+  if (!Number.isFinite(shifted)) return null;
+  const result = shifted / toUnit.factorToBase;
+  return Number.isFinite(result) ? result : null;
 }
 
 export function formatConversionResult(value, dimensionKey, unitSymbol) {
-  if (value === null || value === undefined || isNaN(value)) {
+  if (!Number.isFinite(value)) {
     return '-';
   }
 
