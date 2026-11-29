@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const source = await readFile(new URL('../src/components/converters/ConversionEngine.jsx', import.meta.url),'utf8');
-const {convertKWtoA,convertAtoKW,convertKVAtoA,convertAtoKVA,convertKWtoKVA,convertKVAtoKW} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+const {formatElectricalResult,convertKWtoA,convertAtoKW,convertKVAtoA,convertAtoKVA,convertKWtoKVA,convertKVAtoKW} = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 test("convertKWtoA(1.84,230,.8,'1P')", () => { const actual = convertKWtoA(1.84,230,.8,'1P'); assert.ok(Number.isFinite(actual) && Math.abs(actual - 10) < 1e-10); });
 test("convertAtoKW(20,400,.9,'3P')", () => { const actual = convertAtoKW(20,400,.9,'3P'); assert.ok(Number.isFinite(actual) && Math.abs(actual - 12.470765814495916) < 1e-10); });
 test("convertKWtoKVA(6,.75)", () => { const actual = convertKWtoKVA(6,.75); assert.ok(Number.isFinite(actual) && Math.abs(actual - 8) < 1e-10); });
@@ -41,3 +41,8 @@ test("convertAtoKW(0,Number.MAX_VALUE,1,'3P')", () => { assert.equal(convertAtoK
 test("convertAtoKVA(0,Number.MAX_VALUE,'3P')", () => { assert.equal(convertAtoKVA(0,Number.MAX_VALUE,'3P'), 0); });
 test("convertKWtoKVA(0,1)", () => { assert.equal(convertKWtoKVA(0,1), 0); });
 test("convertKVAtoKW(0,1)", () => { assert.equal(convertKVAtoKW(0,1), 0); });
+
+test('small electrical load retains nonzero display', () => assert.equal(formatElectricalResult(convertKWtoA(.001,230,1,'1P')), '4.34783e-3'));
+for (const [value, expected] of [[0,'0.00'],[.009999,'9.99900e-3'],[.01,'0.01'],[10,'10.00'],[Number.MIN_VALUE,'4.94066e-324'],[Number.MAX_VALUE,'1.79769e+308'],[null,''],[Infinity,''],[NaN,''],[-1,'']]) {
+  test('electrical formatting: ' + String(value), () => assert.equal(formatElectricalResult(value), expected));
+}
