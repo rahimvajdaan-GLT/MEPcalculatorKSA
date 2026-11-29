@@ -96,3 +96,12 @@ export function convertKVAtoKW(kVA, pf) {
   if (!(validMagnitude(kVA) && validPF(pf))) return null;
   return safeResult(kVA * pf, kVA);
 }
+
+// Shared electrical display/copy format. Keep ordinary two-decimal output,
+// but retain significant digits for small nonzero and very large results.
+export function formatElectricalResult(value) {
+  if (!Number.isFinite(value) || value < 0) return '';
+  if (value === 0) return '0.00';
+  if (value < 0.01 || value >= 1e9) return value.toExponential(5);
+  return value.toFixed(2);
+}
