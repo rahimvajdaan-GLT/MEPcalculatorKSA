@@ -46,6 +46,11 @@ try {
     }
     assert.equal(formatConversionResult(14.5037738, 'pressure', 'psi'), '14.50');
   });
+  test('preserve signed nonzero results without changing normal rounding', () => {
+    for (const [value, dimension, symbol, expected] of [[0.0001,"pressure","bar","1.00000e-4"],[-0.0001,"pressure","bar","-1.00000e-4"],[0,"pressure","bar","0.000"],[0.001,"pressure","bar","0.001"],[14.5037738,"pressure","psi","14.50"],[-0.001,"temperature","c","-1.00000e-3"],[0.004,"flow","lps","4.00000e-3"],[0.005,"flow","lps","0.01"],[5e-324,"length","m","4.94066e-324"]]) {
+      assert.equal(formatConversionResult(value, dimension, symbol), expected);
+    }
+  });
 } finally {
   process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
 }
