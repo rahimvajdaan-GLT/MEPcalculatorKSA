@@ -47,7 +47,10 @@ export function formatConversionResult(value, dimensionKey, unitSymbol) {
     decimals = 2;
   }
 
-  return value.toFixed(decimals);
+  const rounded = value.toFixed(decimals);
+  // Preserve signed nonzero values that fixed rounding would erase.
+  if (value !== 0 && Number(rounded) === 0) return value.toExponential(5);
+  return rounded;
 }
 
 // Balanced AC RMS load magnitudes; voltage is line-to-line for 3P.
