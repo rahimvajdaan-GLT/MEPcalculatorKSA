@@ -25,8 +25,10 @@ export default function ConverterInlinePanel({ card, units, language }) {
   const title = language === 'ar' ? card.titleAr : card.titleEn;
 
   useEffect(() => {
-    if (autoConvert && fromValue && fromUnit && toUnit) {
+    if (autoConvert) {
       handleConvert();
+    } else {
+      setToValue('');
     }
   }, [fromValue, fromUnitKey, toUnitKey, autoConvert]);
 
@@ -38,10 +40,7 @@ export default function ConverterInlinePanel({ card, units, language }) {
     }
 
     const result = convertUnits(value, fromUnit, toUnit);
-    if (result !== null) {
-      const formatted = formatConversionResult(result, card.dimensionKey, toUnit.symbol);
-      setToValue(formatted);
-    }
+    setToValue(result === null ? '' : formatConversionResult(result, card.dimensionKey, toUnit.symbol));
   };
 
   const handleSwap = () => {
