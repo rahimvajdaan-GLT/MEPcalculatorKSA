@@ -67,10 +67,7 @@ test('out-of-range impedance and zero required values suppress calculation', () 
   ]) {
     const result = calculate({ ...base, ...invalid });
     assert.equal(result.errors.length, 1);
-    assert.deepEqual(result.outputs, {
-      nominalCurrent_A: 0, faultCurrent_transformer_kA: 0,
-      faultCurrent_downstream_kA: 0
-    });
+    assert.deepEqual(result.outputs, {});
     assert.deepEqual(result.warnings, []);
   }
 });
@@ -118,7 +115,7 @@ test('invalid transformer and cable inputs return no fault-current outputs', () 
   for (const invalid of invalids) {
     const result = calculate({ ...base, ...invalid });
     assert.ok(result.errors.length > 0, JSON.stringify(invalid));
-    assert.equal(result.outputs.faultCurrent_transformer_kA, 0);
+    assert.deepEqual(result.outputs, {});
   }
   for (const invalid of [
     { cableLength_m: -1 }, { cableLength_m: 0 },
@@ -129,7 +126,7 @@ test('invalid transformer and cable inputs return no fault-current outputs', () 
     const result = calculate({ ...base, includeDownstream: true,
       cableLength_m: 10, cableImpedance_mOhm: 1, ...invalid });
     assert.ok(result.errors.length > 0, JSON.stringify(invalid));
-    assert.equal(result.outputs.faultCurrent_downstream_kA, 0);
+    assert.deepEqual(result.outputs, {});
   }
 });
 
@@ -144,4 +141,42 @@ test('downstream warning includes English and Arabic safety limitations', () => 
 test('disabled downstream mode ignores invalid cable fields', () => {
   assert.deepEqual(calculate({ ...base, includeDownstream: false,
     cableLength_m: -10, cableImpedance_mOhm: Infinity }), calculate(base));
+});
+
+test('missing voltage is rejected instead of silently using 400 V', () => {
+  for (const voltage of [undefined, null, '', ' ', '0x190', NaN, Infinity]) {
+    const result = calculate({ ...base, voltage_V: voltage });
+    assert.ok(result.errors.length > 0, String(voltage));
+    assert.deepEqual(result.outputs, {});
+    assert.deepEqual(result.warnings, []);
+  }
+});
+
+test('numeric underflow and intermediate overflow return no misleading zero', () => {
+  for (const inputs of [
+    { ...base, transformer_kVA: 1e-300 },
+    { ...base, voltage_V: 1e-300 },
+    { ...base, voltage_V: 1e308 },
+    { ...base, transformer_kVA: 1e308 },
+    { ...base, includeDownstream: true, cableLength_m: 1e308, cableImpedance_mOhm: 1e308 },
+    { ...base, includeDownstream: true, cableLength_m: 1e-300, cableImpedance_mOhm: 1e-300 }
+  ]) {
+    const result = calculate(inputs);
+    assert.ok(result.errors.length > 0, JSON.stringify(inputs));
+    assert.deepEqual(result.outputs, {});
+  }
+});
+
+test('warnings and errors respect selected language', () => {
+  const en = calculate({ ...base, includeDownstream: true, cableLength_m: 10, cableImpedance_mOhm: 1 }, 'metric', 'en');
+  const ar = calculate({ ...base, includeDownstream: true, cableLength_m: 10, cableImpedance_mOhm: 1 }, 'metric', 'ar');
+  assert.deepEqual(en.outputs, ar.outputs);
+  assert.equal(en.errors.length, 0);
+  assert.equal(ar.errors.length, 0);
+  assert.match(ar.warnings.join(' '), /[\u0600-\u06FF]/);
+  assert.ok(ar.warnings.every(warning => /[\u0600-\u06FF]/.test(warning)));
+  assert.ok(en.warnings.every(warning => !/[\u0600-\u06FF]/.test(warning)));
+  const invalidAr = calculate({ ...base, voltage_V: undefined }, 'metric', 'ar');
+  assert.deepEqual(invalidAr.outputs, {});
+  assert.ok(invalidAr.errors.every(error => /[\u0600-\u06FF]/.test(error)));
 });
