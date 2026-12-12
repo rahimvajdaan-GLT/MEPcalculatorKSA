@@ -41,120 +41,104 @@ export const shortCircuitConfig = {
   }
 };
 
-export function calculateShortCircuitResults(inputs, unitsMode = 'metric') {
-  const warnings = [];
+// Preliminary balanced 3-phase scalar impedance model, not IEC 60909.
+// Reject unsupported magnitudes instead of returning a plausible zero on failure.
+export function calculateShortCircuitResults(inputs, unitsMode = 'metric', language = 'en') {
+  const ar = language === 'ar';
   const errors = [];
-
-  // Parse inputs
-  const transformer_kVA = parseNumber(inputs.transformer_kVA, 0);
-  const voltage_V = parseNumber(inputs.voltage_V, KSA_DEFAULTS.voltage_3P);
-  const impedance_percent = parseNumber(inputs.impedance_percent, 0);
-  const includeDownstream = inputs.includeDownstream || false;
-  const cableLength_m = parseNumber(inputs.cableLength_m, 0);
-  const cableImpedance_mOhm = parseNumber(inputs.cableImpedance_mOhm, 0);
-
-  // Validation
-  const validations = [
-    validateRequired(transformer_kVA, 'Transformer kVA'),
-    validateRequired(voltage_V, 'Voltage'),
-    validateRange(impedance_percent, 'Impedance %', 1, 20)
-  ];
-
-  if (includeDownstream) {
-    validations.push(
-      validateRequired(cableLength_m, 'Cable Length'),
-      validateRequired(cableImpedance_mOhm, 'Cable Impedance')
-    );
+  const warnings = [];
+  const fail = (en, arabic) => errors.push(ar ? arabic : en);
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
+    fail('Enter valid calculator inputs', 'يرجى إدخال قيم صحيحة للحاسبة');
+    return { outputs: {}, warnings, errors };
   }
 
-  const validationErrors = validateInputs(validations);
-  errors.push(...validationErrors);
-
-  // Local finite-positive guards: do not change validators shared by other tools.
-  // Check parsed values AND raw input to prevent parseNumber fallbacks hiding NaN.
-  const positiveInputs = [
-    ['Transformer kVA', inputs.transformer_kVA, transformer_kVA],
-    ['Voltage', inputs.voltage_V ?? KSA_DEFAULTS.voltage_3P, voltage_V],
-    ['Impedance %', inputs.impedance_percent, impedance_percent]
-  ];
-  if (includeDownstream) {
-    positiveInputs.push(
-      ['Cable Length', inputs.cableLength_m, cableLength_m],
-      ['Cable Impedance', inputs.cableImpedance_mOhm, cableImpedance_mOhm]
-    );
-  }
-  for (const [name, raw, parsed] of positiveInputs) {
-    const rawNumber = typeof raw === 'string'
-      ? Number(raw.replace(/,/g, '').trim()) : Number(raw);
-    if (!Number.isFinite(rawNumber) || !Number.isFinite(parsed) ||
-        rawNumber <= 0 || parsed <= 0) {
-      if (!errors.some(error => String(error).includes(name))) {
-        errors.push(`${name} must be a finite positive number`);
+  const readPositive = (key, enName, arName) => {
+    const raw = inputs[key];
+    let value = NaN;
+    if (typeof raw === 'number') value = raw;
+    if (typeof raw === 'string') {
+      const cleaned = raw.trim().replace(/,/g, '');
+      // Reject hex, blank, booleans, Infinity and partial numeric input.
+      if (/^[+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(cleaned)) {
+        value = Number(cleaned);
       }
     }
-  }
-  // Reject arithmetic overflow before displaying potentially misleading results.
-  if (errors.length === 0 &&
-      (!Number.isFinite(transformer_kVA * 1000) ||
-       !Number.isFinite((transformer_kVA * 1000) / (Math.sqrt(3) * voltage_V) * (100 / impedance_percent)) ||
-       !Number.isFinite(voltage_V * voltage_V * impedance_percent) ||
-       (includeDownstream && !Number.isFinite(cableLength_m * cableImpedance_mOhm)))) {
-    errors.push('Input magnitude exceeds supported calculation range');
-  }
-
-  let outputs = {};
-
-  if (errors.length === 0) {
-    // Nominal current
-    const nominalCurrent_A = safeDivide(transformer_kVA * 1000, Math.sqrt(3) * voltage_V, 0);
-
-    // Fault current at transformer terminals
-    const faultCurrent_transformer_A = nominalCurrent_A * (100 / impedance_percent);
-    const faultCurrent_transformer_kA = faultCurrent_transformer_A / 1000;
-
-    outputs = {
-      nominalCurrent_A: round(nominalCurrent_A, 1),
-      faultCurrent_transformer_kA: round(faultCurrent_transformer_kA, 2)
-    };
-
-    // Downstream calculation (simplified)
-    if (includeDownstream) {
-      // Calculate transformer impedance in mOhms
-      // V_LL² / (S_kVA × 1000) × (z% / 100) × 1000 mΩ/Ω
-      // = V_LL² × z% / (S_kVA × 100), for a three-phase transformer.
-      const transformer_Z_mOhm = safeDivide((voltage_V * voltage_V * impedance_percent), (transformer_kVA * 100), 0);
-      
-      // Total cable impedance
-      const cable_Z_mOhm = cableImpedance_mOhm * cableLength_m;
-      
-      // Total impedance
-      const total_Z_mOhm = transformer_Z_mOhm + cable_Z_mOhm;
-      
-      // Fault current downstream (approximation)
-      const faultCurrent_downstream_A = safeDivide((voltage_V / Math.sqrt(3)) * 1000, total_Z_mOhm, 0);
-      const faultCurrent_downstream_kA = faultCurrent_downstream_A / 1000;
-      
-      outputs.faultCurrent_downstream_kA = round(faultCurrent_downstream_kA, 2);
-      
-      warnings.push('Downstream estimate assumes balanced three-phase fault and scalar per-phase cable impedance in mΩ/m; it does not model R+jX, source impedance, motor contribution, or IEC 60909 factors. Do not use for protection selection without a full study.');
-      warnings.push('التقدير اللاحق مبسط لقصر ثلاثي الأطوار ويجمع معاوقة الكابل لكل طور بوحدة ملي أوم/متر جمعاً عددياً؛ لا يشمل المركبات R+jX أو معاوقة المصدر أو مساهمة المحركات أو معاملات IEC 60909. لا يُستخدم لاختيار أجهزة الحماية دون دراسة تفصيلية.');
+    if (!Number.isFinite(value) || value <= 0) {
+      fail(`${enName} must be a finite positive number`,
+           `يجب أن تكون قيمة ${arName} رقماً موجباً ومحدوداً`);
     }
+    return value;
+  };
 
-    // Warnings
-    warnings.push('This is a basic calculation - detailed fault level study required for final design');
-    warnings.push('Verify all protective device breaking capacities against calculated fault levels');
-    
-    if (faultCurrent_transformer_kA > 50) {
-      warnings.push('High fault current - verify switchgear and cable ratings');
-    }
-  } else {
-    outputs = {
-      nominalCurrent_A: 0,
-      faultCurrent_transformer_kA: 0,
-      faultCurrent_downstream_kA: 0
-    };
+  const rating = readPositive('transformer_kVA', 'Transformer kVA', 'قدرة المحول');
+  const voltage = readPositive('voltage_V', 'Voltage', 'الجهد');
+  const impedance = readPositive('impedance_percent', 'Impedance %', 'نسبة معاوقة المحول');
+  if (Number.isFinite(impedance) && (impedance < 1 || impedance > 20)) {
+    fail('Impedance % must be between 1 and 20', 'يجب أن تتراوح نسبة المعاوقة بين 1 و20');
   }
 
+  const downstream = inputs.includeDownstream === true;
+  if (inputs.includeDownstream !== undefined && typeof inputs.includeDownstream !== 'boolean') {
+    fail('Downstream selection must be true or false', 'يجب تحديد خيار النقطة اللاحقة بشكل صحيح');
+  }
+  const length = downstream ? readPositive('cableLength_m', 'Cable Length', 'طول الكابل') : 0;
+  const cableRate = downstream ? readPositive('cableImpedance_mOhm', 'Cable Impedance', 'معاوقة الكابل') : 0;
+  if (errors.length) return { outputs: {}, warnings, errors };
+
+  const positiveFinite = (...values) =>
+    values.every(value => Number.isFinite(value) && value > 0);
+  const ratingVA = rating * 1000;
+  const phaseVoltage = Math.sqrt(3) * voltage;
+  const nominal = ratingVA / phaseVoltage;
+  const terminal = (nominal * 100) / impedance;
+  const nominalRounded = round(nominal, 1);
+  const terminalRounded = round(terminal / 1000, 2);
+
+  if (!positiveFinite(ratingVA, phaseVoltage, nominal, terminal, nominalRounded, terminalRounded)) {
+    fail('Input magnitude is outside the supported numerical range',
+         'قيمة المدخلات خارج النطاق العددي المدعوم');
+    return { outputs: {}, warnings, errors };
+  }
+
+  const outputs = {
+    nominalCurrent_A: nominalRounded,
+    faultCurrent_transformer_kA: terminalRounded
+  };
+
+  if (downstream) {
+    // mΩ: V_LL² × z% / (100 × S_kVA), with scalar per-phase cable impedance.
+    const voltageSquared = voltage * voltage;
+    const numerator = voltageSquared * impedance;
+    const denominator = rating * 100;
+    const transformerZ = numerator / denominator;
+    const cableZ = length * cableRate;
+    const totalZ = transformerZ + cableZ;
+    const downstreamA = (voltage * 1000) / (Math.sqrt(3) * totalZ);
+    const downstreamRounded = round(downstreamA / 1000, 2);
+    if (!positiveFinite(voltageSquared, numerator, denominator, transformerZ,
+                        cableZ, totalZ, downstreamA, downstreamRounded)) {
+      fail('Downstream impedance calculation is outside the supported numerical range',
+           'حساب المعاوقة اللاحقة خارج النطاق العددي المدعوم');
+      return { outputs: {}, warnings: [], errors };
+    }
+    outputs.faultCurrent_downstream_kA = downstreamRounded;
+    warnings.push(ar
+      ? 'تقدير مبسط لقصر ثلاثي الأطوار باستخدام جمع عددي لمعاوقة الكابل لكل طور بوحدة ملي أوم/متر؛ لا يشمل R+jX أو معاوقة المصدر أو مساهمة المحركات أو معاملات IEC 60909. يلزم إجراء دراسة تفصيلية قبل اختيار أجهزة الحماية.'
+      : 'Simplified downstream balanced three-phase scalar per-phase impedance estimate in mΩ/m; excludes R+jX, source impedance, motor contribution and IEC 60909 factors. A full study is required before selecting protection devices.');
+  }
+
+  warnings.push(ar
+    ? 'هذا حساب أولي فقط؛ يلزم إجراء دراسة تفصيلية لتيار القصر للتصميم النهائي.'
+    : 'This is a basic calculation - detailed fault level study required for final design');
+  warnings.push(ar
+    ? 'تحقق من سعات القطع لجميع أجهزة الحماية بناءً على دراسة تيارات القصر.'
+    : 'Verify all protective device breaking capacities against calculated fault levels');
+  if (terminalRounded > 50) {
+    warnings.push(ar
+      ? 'تيار القصر مرتفع؛ تحقق من تصنيفات معدات التوزيع والكابلات.'
+      : 'High fault current - verify switchgear and cable ratings');
+  }
   return { outputs, warnings, errors };
 }
 
