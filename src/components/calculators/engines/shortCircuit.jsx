@@ -60,7 +60,7 @@ export function calculateShortCircuitResults(inputs, unitsMode = 'metric', langu
     if (typeof raw === 'string') {
       const cleaned = raw.trim().replace(/,/g, '');
       // Reject hex, blank, booleans, Infinity and partial numeric input.
-      if (/^[+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(cleaned)) {
+      if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) {
         value = Number(cleaned);
       }
     }
