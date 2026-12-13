@@ -1,10 +1,7 @@
-import {
-  parseNumber, clamp, round, safeDivide,
-  validateRequired, validateRange, validateInputs, KSA_DEFAULTS
-} from './electricalUtils';
+import { round } from './electricalUtils';
 
 export const shortCircuitConfig = {
-  version: "2.0",
+  version: "2.1",
   ar: {
     title: "حاسبة مستوى القصر (مبسطة)",
     description: "تقدير مبسط لتيار قصر ثلاثي الأطوار؛ ليس دراسة IEC 60909 ولا يُستخدم لاختيار أجهزة الحماية",
@@ -53,28 +50,33 @@ export function calculateShortCircuitResults(inputs, unitsMode = 'metric', langu
     return { outputs: {}, warnings, errors };
   }
 
-  const readPositive = (key, enName, arName) => {
+  // Supported software envelope, not limits prescribed by IEC 60909.
+  const readPositive = (key, enName, arName, min = 1e-6, max = 1e9) => {
     const raw = inputs[key];
     let value = NaN;
     if (typeof raw === 'number') value = raw;
     if (typeof raw === 'string') {
-      const cleaned = raw.trim().replace(/,/g, '');
+      const cleaned = raw.trim();
       // Reject hex, blank, booleans, Infinity and partial numeric input.
-      if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) {
-        value = Number(cleaned);
+      if (/^[+]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(cleaned)) {
+        value = Number(cleaned.replace(/,/g, ''));
       }
     }
     if (!Number.isFinite(value) || value <= 0) {
       fail(`${enName} must be a finite positive number`,
            `يجب أن تكون قيمة ${arName} رقماً موجباً ومحدوداً`);
     }
+    else if (value < min || value > max) {
+      fail(`${enName} must be between ${min} and ${max} (calculator limits)`,
+           `يجب أن تكون قيمة ${arName} بين ${min} و${max} (حدود الحاسبة)`);
+    }
     return value;
   };
 
   const rating = readPositive('transformer_kVA', 'Transformer kVA', 'قدرة المحول');
-  const voltage = readPositive('voltage_V', 'Voltage', 'الجهد');
+  const voltage = readPositive('voltage_V', 'Voltage', 'الجهد', 1, 1e6);
   const impedance = readPositive('impedance_percent', 'Impedance %', 'نسبة معاوقة المحول');
-  if (Number.isFinite(impedance) && (impedance < 1 || impedance > 20)) {
+  if (Number.isFinite(impedance) && impedance >= 1e-6 && impedance <= 1e9 && (impedance < 1 || impedance > 20)) {
     fail('Impedance % must be between 1 and 20', 'يجب أن تتراوح نسبة المعاوقة بين 1 و20');
   }
 
