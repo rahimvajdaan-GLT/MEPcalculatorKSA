@@ -130,12 +130,12 @@ test('invalid transformer and cable inputs return no fault-current outputs', () 
   }
 });
 
-test('downstream warning includes English and Arabic safety limitations', () => {
+test('downstream warning includes English safety limitations by default', () => {
   const result = calculate({ ...base, includeDownstream: true,
     cableLength_m: 10, cableImpedance_mOhm: 1 });
   assert.deepEqual(result.errors, []);
   assert.match(result.warnings.join(' '), /IEC 60909/);
-  assert.match(result.warnings.join(' '), /[\u0600-\u06FF]/);
+  assert.doesNotMatch(result.warnings.join(' '), /[\u0600-\u06FF]/);
 });
 
 test('disabled downstream mode ignores invalid cable fields', () => {
@@ -179,4 +179,23 @@ test('warnings and errors respect selected language', () => {
   const invalidAr = calculate({ ...base, voltage_V: undefined }, 'metric', 'ar');
   assert.deepEqual(invalidAr.outputs, {});
   assert.ok(invalidAr.errors.every(error => /[\u0600-\u06FF]/.test(error)));
+});
+
+test('strict thousands grouping rejects ambiguous values', () => {
+  for (const value of ['4,00', '1,2', '1,,000', ',400', '400,', '1.2,3']) {
+    const result = calculate({ ...base, voltage_V: value });
+    assert.ok(result.errors.length > 0, value);
+    assert.deepEqual(result.outputs, {});
+  }
+  assert.deepEqual(calculate({ ...base, transformer_kVA: '1,000' }), calculate(base));
+});
+test('supported voltage envelope rejects values outside 1 to 1000000 V', () => {
+  for (const voltage_V of [0.999, 1000001, 1e-300]) {
+    assert.deepEqual(calculate({ ...base, voltage_V }).outputs, {});
+    assert.ok(calculate({ ...base, voltage_V }).errors.length);
+  }
+  for (const voltage_V of [1, 1000000]) {
+    const result = calculate({ ...base, voltage_V, transformer_kVA: 1000000 });
+    assert.deepEqual(result.errors, []);
+  }
 });
