@@ -1,3 +1,4 @@
+import { parseCalculatorNumber } from '../components/calculators/parseCalculatorNumber.mjs';
 import React, { useState, useEffect, useMemo, useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
@@ -160,14 +161,15 @@ export default function CalculatorPage() {
 
   const validateInput = (key, value, inputConfig) => {
     if (!inputConfig) return null;
-    const numValue = typeof value === 'number' ? value : Number(value);
+    
     if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) {
       return language === 'ar' ? 'مطلوب' : 'Required';
     }
     if (typeof defaults[key] === 'boolean' || typeof defaults[key] === 'string' && !Number.isFinite(Number(defaults[key]))) return null;
     if (typeof value === 'number' || typeof value === 'string') {
-      if (!Number.isFinite(numValue) || (typeof value === 'string' && !/^[+-]?(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value.trim()))) return language === 'ar' ? 'قيمة غير صالحة' : 'Invalid value';
-      if (numValue < 0) return language === 'ar' ? 'يجب أن تكون القيمة موجبة' : 'Value must be positive';
+      const parsed = parseCalculatorNumber(value);
+      if (parsed.error) return language === 'ar' ? 'قيمة غير صالحة أو خارج النطاق العددي' : 'Invalid value or outside numerical range';
+      const numValue = parsed.value;
       if (key === 'pf' && (numValue < 0.1 || numValue > 1)) return language === 'ar' ? 'معامل القدرة بين 0.1 و 1.0' : 'Power factor must be between 0.1 and 1.0';
       if (key === 'maxVD' && numValue > 10) return language === 'ar' ? 'هبوط الجهد عادة أقل من 10%' : 'Voltage drop typically less than 10%';
       if ((key === 'deratingFactor' || key === 'demandFactor') && (numValue < 0 || numValue > 1)) return language === 'ar' ? 'يجب أن تكون القيمة بين 0 و 1' : 'Value must be between 0 and 1';
@@ -197,7 +199,7 @@ export default function CalculatorPage() {
     }
     // Engines are synchronous. Do not queue stale input snapshots.
     const normalized = Object.fromEntries(Object.entries(inputs).map(([key, value]) =>
-      [key, typeof defaults[key] === 'number' ? Number(value) : value]));
+      [key, typeof defaults[key] === 'number' ? parseCalculatorNumber(value).value : value]));
     try {
       const result = calculateResults(slug, normalized, unitsMode, language);
       setResults(result);
@@ -373,8 +375,8 @@ export default function CalculatorPage() {
                             <div>
                               <Input
                                 id={key}
-                                type="number"
-                                step="any"
+                                type="text"
+                                inputMode="decimal"
                                 aria-invalid={Boolean(inputErrors[key])}
                                 aria-describedby={inputErrors[key] ? key + '-error' : undefined}
                                 value={inputs[key] ?? ''}
