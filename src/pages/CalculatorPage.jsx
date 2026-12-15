@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { parseCalculatorNumber } from '../components/calculators/parseCalculatorNumber.mjs';
+import React, { useState, useEffect, useMemo, useLayoutEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { createPageUrl } from '@/utils';
 import { useLanguage } from '../components/i18n/LanguageContext';
@@ -64,7 +65,7 @@ export default function CalculatorPage() {
   const [inputs, setInputs] = useState({});
   const [results, setResults] = useState(null);
   const [hasCalculated, setHasCalculated] = useState(false);
-  const [isCalculating, setIsCalculating] = useState(false);
+  const isCalculating = false;
   const [inputErrors, setInputErrors] = useState({});
 
   const { preferences } = useUserPreferences();
@@ -142,29 +143,33 @@ export default function CalculatorPage() {
     }
   }, [config, language, slug, trade, t]);
 
-  useEffect(() => {
-    if (defaults && Object.keys(defaults).length > 0) {
-      setInputs(defaults);
-    }
-  }, [defaults]);
-
-  useEffect(() => {
+  const clearResults = () => {
     setResults(null);
     setHasCalculated(false);
-    if (defaults && Object.keys(defaults).length > 0) {
-      setInputs(defaults);
-    }
-  }, [unitsMode]);
+  };
+
+  useLayoutEffect(() => {
+    setInputs(defaults || {});
+    setInputErrors({});
+    clearResults();
+  }, [defaults, slug, unitsMode]);
+
+  useLayoutEffect(() => {
+    clearResults();
+    setInputErrors({});
+  }, [language]);
 
   const validateInput = (key, value, inputConfig) => {
     if (!inputConfig) return null;
-    const numValue = parseFloat(value);
-    if (value === '' || value === null || value === undefined) {
+    
+    if (value === null || value === undefined || (typeof value === 'string' && !value.trim())) {
       return language === 'ar' ? 'مطلوب' : 'Required';
     }
-    if (typeof value === 'number' || !isNaN(numValue)) {
-      if (isNaN(numValue)) return language === 'ar' ? 'قيمة غير صالحة' : 'Invalid value';
-      if (numValue < 0) return language === 'ar' ? 'يجب أن تكون القيمة موجبة' : 'Value must be positive';
+    if (typeof defaults[key] === 'boolean' || typeof defaults[key] === 'string' && !Number.isFinite(Number(defaults[key]))) return null;
+    if (typeof value === 'number' || typeof value === 'string') {
+      const parsed = parseCalculatorNumber(value);
+      if (parsed.error) return language === 'ar' ? 'قيمة غير صالحة أو خارج النطاق العددي' : 'Invalid value or outside numerical range';
+      const numValue = parsed.value;
       if (key === 'pf' && (numValue < 0.1 || numValue > 1)) return language === 'ar' ? 'معامل القدرة بين 0.1 و 1.0' : 'Power factor must be between 0.1 and 1.0';
       if (key === 'maxVD' && numValue > 10) return language === 'ar' ? 'هبوط الجهد عادة أقل من 10%' : 'Voltage drop typically less than 10%';
       if ((key === 'deratingFactor' || key === 'demandFactor') && (numValue < 0 || numValue > 1)) return language === 'ar' ? 'يجب أن تكون القيمة بين 0 و 1' : 'Value must be between 0 and 1';
@@ -173,13 +178,13 @@ export default function CalculatorPage() {
   };
 
   const handleInputChange = (key, value) => {
-    const isDropdown = ['system', 'loadType', 'conductor', 'phase', 'unit', 'panelType', 'mode'].includes(key);
-    const processedValue = isDropdown ? value : (parseFloat(value) || 0);
-    setInputs(prev => ({ ...prev, [key]: processedValue }));
+    clearResults();
+    setInputs(prev => ({ ...prev, [key]: value }));
     setInputErrors(prev => { const e = { ...prev }; delete e[key]; return e; });
   };
 
   const handleCalculate = () => {
+    clearResults();
     const errors = {};
     if (config.inputs) {
       Object.entries(config.inputs).forEach(([key, inputConfig]) => {
@@ -192,22 +197,20 @@ export default function CalculatorPage() {
       toast.error(language === 'ar' ? 'الرجاء تصحيح الأخطاء' : 'Please fix errors');
       return;
     }
-    setIsCalculating(true);
-    setTimeout(() => {
-      const result = calculateResults(slug, inputs, unitsMode, language);
+    // Engines are synchronous. Do not queue stale input snapshots.
+    const normalized = Object.fromEntries(Object.entries(inputs).map(([key, value]) =>
+      [key, typeof defaults[key] === 'number' ? parseCalculatorNumber(value).value : value]));
+    try {
+      const result = calculateResults(slug, normalized, unitsMode, language);
       setResults(result);
       setHasCalculated(true);
-      setIsCalculating(false);
-      if (!result.errors || result.errors.length === 0) {
+      if (!result.errors?.length) {
         toast.success(language === 'ar' ? 'تم الحساب بنجاح' : 'Calculated successfully');
-        setTimeout(() => {
-          const resultsCard = document.querySelector('.results-card');
-          if (resultsCard && window.innerWidth < 1024) {
-            resultsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
-        }, 100);
       }
-    }, 600);
+    } catch {
+      setResults({ outputs: {}, warnings: [], errors: [language === 'ar' ? 'تعذر إجراء الحساب' : 'Calculation failed'] });
+      setHasCalculated(true);
+    }
   };
 
   const handleReset = () => {
@@ -328,7 +331,7 @@ export default function CalculatorPage() {
                       <Ruler className="w-5 h-5 text-emerald-600" />
                       {t('common.inputs')}
                     </CardTitle>
-                    <UnitToggle value={unitsMode} onChange={setUnitsMode} />
+                    <UnitToggle value={unitsMode} onChange={(value) => { clearResults(); setUnitsMode(value); }} />
                   </div>
                 </CardHeader>
                 <CardContent className="p-4 sm:p-6 space-y-4 sm:space-y-5">
@@ -356,7 +359,7 @@ export default function CalculatorPage() {
                             )}
                           </div>
                           {isDropdown && dropdownOptions[key] ? (
-                            <Select value={inputs[key] || ''} onValueChange={(value) => handleInputChange(key, value)}>
+                            <Select value={inputs[key] ?? ''} onValueChange={(value) => handleInputChange(key, value)}>
                               <SelectTrigger className="text-base sm:text-lg">
                                 <SelectValue placeholder={`${language === 'ar' ? 'اختر' : 'Select'} ${inputConfig.label}`} />
                               </SelectTrigger>
@@ -366,12 +369,17 @@ export default function CalculatorPage() {
                                 ))}
                               </SelectContent>
                             </Select>
+                          ) : typeof defaults[key] === 'boolean' ? (
+                            <input id={key} type="checkbox" checked={inputs[key] === true} onChange={e => handleInputChange(key, e.target.checked)} />
                           ) : (
                             <div>
                               <Input
                                 id={key}
-                                type="number"
-                                value={inputs[key] || ''}
+                                type="text"
+                                inputMode="decimal"
+                                aria-invalid={Boolean(inputErrors[key])}
+                                aria-describedby={inputErrors[key] ? key + '-error' : undefined}
+                                value={inputs[key] ?? ''}
                                 onChange={(e) => handleInputChange(key, e.target.value)}
                                 className={`text-base sm:text-lg transition-all ${
                                   inputErrors[key] ? 'border-red-300 focus-visible:ring-red-500'
@@ -381,7 +389,7 @@ export default function CalculatorPage() {
                               />
                               <AnimatePresence>
                                 {inputErrors[key] && (
-                                  <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-xs text-red-600 mt-1">
+                                  <motion.p id={key + '-error'} role="alert" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="text-xs text-red-600 mt-1">
                                     {inputErrors[key]}
                                   </motion.p>
                                 )}
@@ -406,7 +414,7 @@ export default function CalculatorPage() {
                         <><Calculator className="w-4 h-4 sm:w-5 sm:h-5 me-2" />{t('common.calculate')}</>
                       )}
                     </Button>
-                    <Button variant="outline" onClick={handleReset} disabled={isCalculating} size="lg" className="px-3 sm:px-4 transition-all hover:scale-105 active:scale-95">
+                    <Button variant="outline" onClick={handleReset} aria-label={language === 'ar' ? 'إعادة تعيين' : 'Reset calculator'} size="lg" className="px-3 sm:px-4 transition-all hover:scale-105 active:scale-95">
                       <RefreshCw className={`w-4 h-4 sm:w-5 sm:h-5 ${isCalculating ? 'animate-spin' : ''}`} />
                     </Button>
                   </div>
