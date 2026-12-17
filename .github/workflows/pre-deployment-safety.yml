@@ -37,6 +37,8 @@ jobs:
         run: node --test tests/general-conversion-safety.test.mjs
       - name: Run electrical validation and precision tests
         run: node --test tests/electrical-validation.test.mjs
+      - name: Run shared calculator numeric precision tests
+        run: node --test tests/calculator-number.test.mjs
       - name: Run short-circuit engineering boundary tests
         run: node --test tests/short-circuit.test.mjs
       - name: Build production bundle
