@@ -45,14 +45,14 @@ const categoryColors = {
 };
 
 export default function UnitConverterHub() {
-  const { language, isRTL } = useLanguage();
-  const Arrow = isRTL ? ArrowLeft : ArrowRight;
+  const { language } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [expandedCard, setExpandedCard] = useState(null);
 
   const params = new URLSearchParams(window.location.search);
-  const lang = params.get('lang') || language;
+  const requestedLang = params.get('lang');
+  const lang = ['en', 'ar'].includes(requestedLang) ? requestedLang : language === 'ar' ? 'ar' : 'en';
 
   // Always available, even when the external Base44 API is unavailable.
   const converterCards = localConverterCards;
@@ -84,7 +84,7 @@ export default function UnitConverterHub() {
 
     // Filter by search
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
       filtered = filtered.filter(card => {
         const title = lang === 'ar' ? card.titleAr : card.titleEn;
         const keywords = lang === 'ar' ? card.keywordsAr : card.keywordsEn;
@@ -177,6 +177,7 @@ export default function UnitConverterHub() {
               <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
               <Input
                 type="text"
+                aria-label={lang === 'ar' ? 'ابحث عن محول' : 'Search converters'}
                 placeholder={lang === 'ar' ? 'ابحث عن محول...' : 'Search converters...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
