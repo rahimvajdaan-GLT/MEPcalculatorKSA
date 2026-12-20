@@ -169,19 +169,19 @@ export default function UnitConverterHub() {
       </section>
 
       {/* Search and Filters */}
-      <section className="py-6 sm:py-8 bg-slate-100 border-b border-slate-200 sticky top-16 z-40">
+      <section className="py-6 sm:py-8 bg-slate-100 border-b border-slate-200 sm:sticky sm:top-16 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Search Bar */}
           <div className="mb-6">
             <div className="relative max-w-2xl mx-auto">
-              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <Search aria-hidden="true" className={`absolute ${lang === 'ar' ? 'right-4' : 'left-4'} top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400`} />
               <Input
                 type="text"
                 aria-label={lang === 'ar' ? 'ابحث عن محول' : 'Search converters'}
                 placeholder={lang === 'ar' ? 'ابحث عن محول...' : 'Search converters...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-12 h-12 text-lg bg-white"
+                className={`${lang === 'ar' ? 'pr-12' : 'pl-12'} h-12 text-lg bg-white`}
               />
             </div>
           </div>
@@ -255,22 +255,26 @@ export default function UnitConverterHub() {
                   >
                     <Card className="h-full group hover:shadow-xl transition-all duration-300 border-slate-200 hover:border-emerald-300">
                       <CardContent className="p-5">
-                        <div 
-                          className="flex items-start gap-3 mb-3 cursor-pointer"
-                          onClick={() => setExpandedCard(expandedCard === card.id ? null : card.id)}
+                        <button
+                          type="button"
+                          aria-expanded={expandedCard === card.id}
+                          aria-controls={`converter-panel-${card.id}`}
+                          className="flex w-full items-start gap-3 mb-3 rounded text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+                          onClick={() => setExpandedCard(previous => previous === card.id ? null : card.id)}
                         >
-                          <div className={`w-10 h-10 bg-gradient-to-br ${gradient} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                          <span aria-hidden="true" className={`w-10 h-10 bg-gradient-to-br ${gradient} rounded-lg flex items-center justify-center flex-shrink-0`}>
                             <Icon className="w-5 h-5 text-white" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors mb-1">
+                          </span>
+                          <span className="flex-1 min-w-0">
+                            <span className="block font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors mb-1">
                               {title}
-                            </h3>
+                            </span>
                             {desc && (
-                              <p className="text-xs text-slate-500">{desc}</p>
+                              <span className="block text-xs text-slate-500">{desc}</span>
                             )}
-                          </div>
-                        </div>
+                          </span>
+                        </button>
+                        <div id={`converter-panel-${card.id}`} hidden={expandedCard !== card.id}>
                         
                         {expandedCard === card.id && (
                           <motion.div
@@ -287,6 +291,7 @@ export default function UnitConverterHub() {
                             )}
                           </motion.div>
                         )}
+                        </div>
                       </CardContent>
                     </Card>
                   </motion.div>
@@ -309,15 +314,11 @@ export default function UnitConverterHub() {
               : 'Use our professional MEP calculators for duct sizing, pipe sizing, cable sizing, and more'
             }
           </p>
-          <Link to={createPageUrl('Home') + `?lang=${lang}`}>
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="px-6 py-3 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors"
-            >
+          <Link to={createPageUrl('Home') + `?lang=${lang}`}
+            className="inline-flex items-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-lg font-semibold hover:bg-emerald-700 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
               <Calculator className="w-5 h-5 inline-block mr-2" />
               {lang === 'ar' ? 'تصفح حاسبات MEP' : 'Browse MEP Calculators'}
-            </motion.button>
           </Link>
         </div>
       </section>
