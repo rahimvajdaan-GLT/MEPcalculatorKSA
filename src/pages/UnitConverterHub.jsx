@@ -255,6 +255,7 @@ export default function UnitConverterHub() {
                   >
                     <Card className="h-full group hover:shadow-xl transition-all duration-300 border-slate-200 hover:border-emerald-300">
                       <CardContent className="p-5">
+                        <h3 className="font-normal">
                         <button
                           type="button"
                           aria-expanded={expandedCard === card.id}
@@ -274,6 +275,7 @@ export default function UnitConverterHub() {
                             )}
                           </span>
                         </button>
+                        </h3>
                         <div id={`converter-panel-${card.id}`} hidden={expandedCard !== card.id}>
                         
                         {expandedCard === card.id && (
