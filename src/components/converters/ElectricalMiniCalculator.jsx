@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { ArrowLeftRight, Copy, Check } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
 import { formatElectricalResult, convertKWtoA, convertAtoKW, convertKVAtoA, convertAtoKVA, convertKWtoKVA, convertKVAtoKW } from './ConversionEngine';
 import { toast } from 'sonner';
 
@@ -50,14 +50,6 @@ export default function ElectricalMiniCalculator({ card, language }) {
     const valid = Number.isFinite(result);
     setToValue(formatElectricalResult(result));
     setError(!valid);
-  };
-
-  const handleSwap = () => {
-    // Swap conversion direction
-    const newSlug = conversionType.split('-').reverse().join('-');
-    // This would need to trigger a change in the parent, for now just swap values
-    setFromValue(toValue);
-    setToValue('');
   };
 
   const handleCopy = async () => {
@@ -159,18 +151,6 @@ export default function ElectricalMiniCalculator({ card, language }) {
           </div>
 
           {error && <p role="alert" className="text-sm text-red-700">{language === 'ar' ? 'أدخل قيماً صالحة: الحمل غير سالب، والجهد موجب، ومعامل القدرة أكبر من صفر وحتى واحد. يجب أن تكون النتيجة محدودة.' : 'Enter valid values: nonnegative load, positive voltage and power factor greater than zero and at most one. Result must be finite.'}</p>}
-          {/* Swap Button */}
-          <div className="flex justify-center">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleSwap}
-              className="rounded-full"
-            >
-              <ArrowLeftRight className="w-4 h-4" />
-            </Button>
-          </div>
-
           {/* To */}
           <div className="space-y-2">
             <Label>{language === 'ar' ? 'إلى' : 'To'} ({getToLabel()})</Label>
