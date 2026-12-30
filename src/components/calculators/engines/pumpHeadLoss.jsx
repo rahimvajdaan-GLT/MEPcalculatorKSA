@@ -36,7 +36,7 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
     `,
     inputs: {
       pipeLength: { label: "طول الأنابيب الكلي", unit: { metric: "متر", imperial: "قدم" } },
-      frictionLoss: { label: "فقدان الاحتكاك لكل 100م", unit: { metric: "متر", imperial: "قدم" } },
+      frictionLoss: { label: "معدل فقدان الاحتكاك", unit: { metric: "متر لكل 100 متر", imperial: "قدم لكل 100 قدم" } },
       fittingsLoss: { label: "فقدان الملحقات والصمامات", unit: { metric: "متر", imperial: "قدم" } },
       equipmentLoss: { label: "فقدان المعدات (ملفات، مبادلات)", unit: { metric: "متر", imperial: "قدم" } },
       elevationHead: { label: "رأس الارتفاع (للأنظمة المفتوحة)", unit: { metric: "متر", imperial: "قدم" } }
@@ -45,7 +45,7 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
       pipeFrictionHead: { label: "فقدان احتكاك الأنابيب", unit: { metric: "متر", imperial: "قدم" } },
       totalHead: { label: "رأس المضخة الكلي", unit: { metric: "متر", imperial: "قدم" } },
       withSafety: { label: "مع هامش أمان 15%", unit: { metric: "متر", imperial: "قدم" } },
-      pressureBar: { label: "الضغط المكافئ", unit: { metric: "بار", imperial: "psi" } }
+      pressureBar: { label: "الضغط المكافئ (مع الهامش)", unit: { metric: "بار", imperial: "psi" } }
     },
     faq: [
       { question: "ما الفرق بين النظام المفتوح والمغلق؟", answer: "النظام المفتوح يحتاج رأس ارتفاع، المغلق لا يحتاج." },
@@ -54,9 +54,9 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
       { question: "هل يشمل الحساب ضغط التشغيل؟", answer: "لا، هذا فقط رأس المضخة المطلوب للتغلب على الفقدان." }
     ],
     assumptions: [
-      "نظام مياه مغلق (ما لم يُحدد)",
+      "نظام مغلق: رأس الارتفاع صفر؛ للنظام المفتوح أدخل ارتفاعاً غير سالب فقط",
       "أنابيب حديد أسود جديدة",
-      "درجة حرارة مياه قياسية",
+      "الضغط المكافئ يفترض كثافة الماء 1000 كغ/م³ وتسارع الجاذبية 9.80665 م/ث²؛ هامش 15% افتراضي",
       "لا يوجد هواء محبوس"
     ]
   },
@@ -94,7 +94,7 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
     `,
     inputs: {
       pipeLength: { label: "Total Pipe Length", unit: { metric: "m", imperial: "ft" } },
-      frictionLoss: { label: "Friction Loss per 100m", unit: { metric: "m", imperial: "ft" } },
+      frictionLoss: { label: "Friction Loss Rate", unit: { metric: "m/100 m", imperial: "ft/100 ft" } },
       fittingsLoss: { label: "Fittings & Valves Loss", unit: { metric: "m", imperial: "ft" } },
       equipmentLoss: { label: "Equipment Loss (coils, exchangers)", unit: { metric: "m", imperial: "ft" } },
       elevationHead: { label: "Elevation Head (open systems)", unit: { metric: "m", imperial: "ft" } }
@@ -103,7 +103,7 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
       pipeFrictionHead: { label: "Pipe Friction Head", unit: { metric: "m", imperial: "ft" } },
       totalHead: { label: "Total Pump Head", unit: { metric: "m", imperial: "ft" } },
       withSafety: { label: "With 15% Safety Margin", unit: { metric: "m", imperial: "ft" } },
-      pressureBar: { label: "Equivalent Pressure", unit: { metric: "bar", imperial: "psi" } }
+      pressureBar: { label: "Equivalent Pressure (with margin)", unit: { metric: "bar", imperial: "psi" } }
     },
     faq: [
       { question: "What's the difference between open and closed systems?", answer: "Open systems need elevation head, closed systems don't." },
@@ -112,62 +112,69 @@ H_total = H_friction + H_fittings + H_equipment + H_elevation
       { question: "Does the calculation include operating pressure?", answer: "No, this is only the pump head needed to overcome losses." }
     ],
     assumptions: [
-      "Closed water system (unless specified)",
+      "Closed water system: elevation head must be zero; open systems: enter nonnegative lift only",
       "New black steel pipes",
-      "Standard water temperature",
+      "Equivalent pressure assumes water density 1000 kg/m³ and gravity 9.80665 m/s²; 15% margin is an assumption",
       "No trapped air"
     ]
   }
 };
 
-export function calculatePumpHeadLoss(inputs, unitsMode = 'metric') {
-  let { pipeLength = 100, frictionLoss = 3, fittingsLoss = 5, equipmentLoss = 8, elevationHead = 0 } = inputs;
+// Preliminary water-system estimate. Friction rate is head per 100 units
+// of pipe length (m/100 m or ft/100 ft), not an absolute head per metre.
+// References: https://datatool.pumps.org/fluid-flow-iii/general
+// https://www1.eere.energy.gov/manufacturing/tech_assistance/pdfs/pump.pdf
+// Elevation: nonnegative lift only; closed-loop systems use zero.
+// Pressure conversion assumes water at 1000 kg/m³, g = 9.80665 m/s².
+export function calculatePumpHeadLoss(inputs, unitsMode = 'metric', language = 'en') {
+  const ar = language === 'ar';
   const warnings = [];
-
-  // Convert to metric if imperial
-  if (unitsMode === 'imperial') {
-    pipeLength = pipeLength * 0.3048;
-    frictionLoss = frictionLoss * 0.3048;
-    fittingsLoss = fittingsLoss * 0.3048;
-    equipmentLoss = equipmentLoss * 0.3048;
-    elevationHead = elevationHead * 0.3048;
+  const errors = [];
+  const fail = (en, arabic) => ({ outputs: {}, warnings: [], errors: [ar ? arabic : en] });
+  if (unitsMode !== 'metric' && unitsMode !== 'imperial') {
+    return fail('Unsupported units mode', 'وحدة القياس غير مدعومة');
+  }
+  if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) {
+    return fail('Enter valid calculator inputs', 'يرجى إدخال قيم صحيحة للحاسبة');
+  }
+  const values = {};
+  for (const key of ['pipeLength', 'frictionLoss', 'fittingsLoss', 'equipmentLoss', 'elevationHead']) {
+    const raw = inputs[key];
+    const parsed = typeof raw === 'number' ? raw
+      : typeof raw === 'string' && /^[+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()) ? Number(raw) : NaN;
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      const label = pumpHeadLossConfig[ar ? 'ar' : 'en'].inputs[key].label;
+      return fail(label + ' must be a finite nonnegative number', 'يجب أن تكون قيمة ' + label + ' رقماً محدوداً غير سالب');
+    }
+    values[key] = parsed;
   }
 
-  // Calculate pipe friction head
-  const pipeFrictionHead = (pipeLength / 100) * frictionLoss;
-
-  // Calculate total head
-  const totalHead = pipeFrictionHead + fittingsLoss + equipmentLoss + elevationHead;
-
-  // Add safety margin
+  // Calculate in the selected length unit BEFORE converting head to pressure.
+  const pipeFrictionHead = values.pipeLength / 100 * values.frictionLoss;
+  const totalHead = pipeFrictionHead + values.fittingsLoss + values.equipmentLoss + values.elevationHead;
   const withSafety = totalHead * 1.15;
-
-  // Convert to pressure (1 m = 0.098 bar)
-  const pressureBar = withSafety * 0.098;
-
-  // Warnings
-  if (totalHead > 50) {
-    warnings.push(unitsMode === 'metric'
-      ? 'رأس المضخة مرتفع - تحقق من تصميم الشبكة'
-      : 'High pump head - verify system design');
+  const headMetres = withSafety * (unitsMode === 'imperial' ? 0.3048 : 1);
+  const pressurePa = headMetres * 9806.65;
+  const pressure = pressurePa / (unitsMode === 'metric' ? 100000 : 6894.757293168);
+  if (![pipeFrictionHead, totalHead, withSafety, headMetres, pressurePa, pressure].every(Number.isFinite)) {
+    return fail('Calculation outside supported numerical range', 'الحساب خارج النطاق العددي المدعوم');
+  }
+  if (totalHead * (unitsMode === 'imperial' ? 0.3048 : 1) > 50) {
+    warnings.push(ar ? 'رأس المضخة مرتفع - تحقق من تصميم الشبكة' : 'High pump head - verify system design');
   }
 
+  // Relative epsilon resolves decimal half-step noise (e.g. 3 × 1.15).
+  const rounded = (value, scale) => Math.round((value + Number.EPSILON * value) * scale) / scale;
   const outputs = {
-    pipeFrictionHead: unitsMode === 'metric'
-      ? Math.round(pipeFrictionHead * 10) / 10
-      : Math.round(pipeFrictionHead / 0.3048 * 10) / 10,
-    totalHead: unitsMode === 'metric'
-      ? Math.round(totalHead * 10) / 10
-      : Math.round(totalHead / 0.3048 * 10) / 10,
-    withSafety: unitsMode === 'metric'
-      ? Math.round(withSafety * 10) / 10
-      : Math.round(withSafety / 0.3048 * 10) / 10,
-    pressureBar: unitsMode === 'metric'
-      ? Math.round(pressureBar * 100) / 100
-      : Math.round(pressureBar * 14.504 * 10) / 10
+    pipeFrictionHead: rounded(pipeFrictionHead, 10),
+    totalHead: rounded(totalHead, 10),
+    withSafety: rounded(withSafety, 10),
+    pressureBar: rounded(pressure, unitsMode === 'metric' ? 100 : 10)
   };
-
-  return { outputs, warnings };
+  if (!Object.values(outputs).every(Number.isFinite)) {
+    return fail('Calculation outside supported numerical range', 'الحساب خارج النطاق العددي المدعوم');
+  }
+  return { outputs, warnings, errors };
 }
 
 export const pumpHeadLossDefaults = {
